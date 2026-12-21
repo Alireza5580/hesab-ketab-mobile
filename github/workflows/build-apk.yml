@@ -1,0 +1,44 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'hesab_ketab_mobile_source.zip'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Extract project
+        run: |
+          mkdir appsrc
+          unzip hesab_ketab_mobile_source.zip -d appsrc
+
+      - name: Generate Android files
+        working-directory: appsrc
+        run: flutter create --platforms=android --org com.hesabketab .
+
+      - name: Build APK
+        working-directory: appsrc
+        run: |
+          flutter pub get
+          flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hesab-ketab-mobile-apk
+          path: appsrc/build/app/outputs/flutter-apk/app-release.apk
