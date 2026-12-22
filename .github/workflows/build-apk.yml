@@ -47,7 +47,7 @@ jobs:
 
       - name: Compile Flutter
         if: steps.flutter.outputs.found == 'true'
-        working-directory: source
+          
         run: |
           cd "${{ steps.flutter.outputs.dir }}"
           flutter pub get
