@@ -1,0 +1,91 @@
+
+name: Build Hesab Ketab Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'hesab_ketab_mobile_source.zip'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project ZIP
+        run: |
+          mkdir -p source
+          unzip -o hesab_ketab_mobile_source.zip -d source
+          echo "Project files:"
+          find source -maxdepth 4 -type f | head -100
+
+      - name: Find Flutter project
+        id: flutter
+        run: |
+          FILE=$(find source -name pubspec.yaml -print -quit)
+          if [ -n "$FILE" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Flutter APK
+        if: steps.flutter.outputs.found == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Compile Flutter
+        if: steps.flutter.outputs.found == 'true'
+        working-directory: source
+        run: |
+          cd "${{ steps.flutter.outputs.dir }}"
+          flutter pub get
+          flutter build apk --debug
+
+      - name: Find Android Gradle project
+        if: steps.flutter.outputs.found == 'false'
+        id: gradle
+        run: |
+          FILE=$(find source -name gradlew -print -quit)
+          if [ -n "$FILE" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Java
+        if: steps.flutter.outputs.found == 'false' && steps.gradle.outputs.found == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build Android APK
+        if: steps.flutter.outputs.found == 'false' && steps.gradle.outputs.found == 'true'
+        run: |
+          cd "${{ steps.gradle.outputs.dir }}"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hesab-Ketab-APK
+          path: |
+            source/**/build/outputs/apk/**/*.apk
+            source/build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
